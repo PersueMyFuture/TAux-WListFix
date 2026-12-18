@@ -3,6 +3,7 @@
 set -e
 SDK="${ANDROID_HOME:-$HOME/Android/Sdk}"
 BT="$SDK/build-tools/34.0.0"
+export PATH="$BT:$PATH"
 AJ="$SDK/platforms/android-35/android.jar"
 XAPI="${XPOSED_API:-$HOME/.gradle/caches/modules-2/files-2.1/de.robv.android.xposed/api/82/35866b507b360d4789ff389ad7386b6e8bbf6cc4/api-82.jar}"
 KS="${KEYSTORE:-$HOME/.android/debug.keystore}"
