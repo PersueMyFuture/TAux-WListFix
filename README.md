@@ -11,6 +11,8 @@ The module no longer restricts itself to package names containing `telegram`, so
 
 3. TAuxiliary's `C1637` hook replaces `FileLoadOperation.updateParams()` and `updateDownloadByteBudget()` with fixed 128KB/4-request values, and `C1640` forces `DownloadSpeedEstimator.isFast()` to true and blocks `LIMIT_INVALID` handling in `FileLoadOperation.processRequestResult()`. This stalls video when seeking into an unbuffered region. The module hooks those target methods with priority-100 **after** hooks (TAuxiliary's priority-50 before-hooks call `setResult` and skip lower-priority hooks; after-hooks still run) and re-invokes the original methods so Telegram's normal adaptive download policy and server-limit retry logic apply.
 
+4. TAuxiliary injects remotely pushed announcement banners (`noticeHintCell`) and its module-update banner (`updateModuleHintCell`) into `DialogsActivity.topPanelLayout` from its `updateDialogsHint` before-hook. The module hooks `DialogsActivity.updateDialogsHint()` with an after-hook and removes any `DialogsHintCell` carrying those two tags, so TAuxiliary's hot-pushed lottery/announcement banners do not appear. Native Telegram hint cells (including gift-auction hints) are left untouched.
+
 ## Install
 
 1. Install the APK (`org.telegram.auxwhitelistfix`).

@@ -10,7 +10,7 @@ import java.util.ArrayList;
 
 public class MainHook implements IXposedHookLoadPackage {
     private static final Object UNSET = new Object();
-    private static boolean loggedUpdateParams, loggedBudget, loggedResult, loggedFast, loggedPrepare;
+    private static boolean loggedUpdateParams, loggedBudget, loggedResult, loggedFast, loggedPrepare, loggedBanner;
 
     @Override
     public void handleLoadPackage(XC_LoadPackage.LoadPackageParam lpparam) throws Throwable {
@@ -241,6 +241,49 @@ public class MainHook implements IXposedHookLoadPackage {
             Log.e("AuxWhitelistFix", "installed DownloadSpeedEstimator after-hook");
         } catch (Throwable t) {
             Log.e("AuxWhitelistFix", "DownloadSpeedEstimator guard skipped", t);
+        }
+
+        // 6) Remove TAuxiliary's remotely pushed DialogsActivity banner cells
+        //    (noticeHintCell / updateModuleHintCell). TAuxiliary injects them in its
+        //    updateDialogsHint before-hook; strip them after the original method.
+        try {
+            XposedHelpers.findAndHookMethod(
+                    "org.telegram.ui.DialogsActivity",
+                    lpparam.classLoader,
+                    "updateDialogsHint",
+                    new XC_MethodHook() {
+                        @Override
+                        protected void afterHookedMethod(MethodHookParam param) {
+                            removeTaunxBanners(param.thisObject);
+                        }
+                    });
+            Log.e("AuxWhitelistFix", "installed DialogsActivity.updateDialogsHint banner guard");
+        } catch (Throwable t) {
+            Log.e("AuxWhitelistFix", "DialogsActivity banner guard skipped", t);
+        }
+    }
+
+    private static void removeTaunxBanners(Object fragment) {
+        try {
+            Object layout = XposedHelpers.getObjectField(fragment, "topPanelLayout");
+            if (!(layout instanceof android.view.ViewGroup)) {
+                return;
+            }
+            android.view.ViewGroup group = (android.view.ViewGroup) layout;
+            String[] tags = new String[]{"noticeHintCell", "updateModuleHintCell"};
+            for (String tag : tags) {
+                android.view.View v = group.findViewWithTag(tag);
+                while (v != null) {
+                    group.removeView(v);
+                    if (!loggedBanner) {
+                        loggedBanner = true;
+                        Log.e("AuxWhitelistFix", "removed TAux banner: " + tag);
+                    }
+                    v = group.findViewWithTag(tag);
+                }
+            }
+        } catch (Throwable t) {
+            Log.e("AuxWhitelistFix", "remove TAux banners failed", t);
         }
     }
 }
