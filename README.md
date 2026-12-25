@@ -9,7 +9,7 @@ LSPosed / Xposed module that neutralizes TAuxiliary's hardcoded anti-recall whit
 
 The module no longer restricts itself to package names containing `telegram`, so it also applies to renamed builds such as `An.Messenger` and `org.telegram.messenger.debug`.
 
-3. TAuxiliary's `C1637` hook replaces `FileLoadOperation.updateParams()` and `updateDownloadByteBudget()` with fixed 128KB/4-request values, and `C1640` forces `DownloadSpeedEstimator.isFast()` to true and blocks `LIMIT_INVALID` handling in `FileLoadOperation.processRequestResult()`. This stalls video when seeking into an unbuffered region. The module hooks those target methods with priority 0 (after TAuxiliary's priority 50) and re-invokes the original methods so Telegram's normal adaptive download policy and server-limit retry logic apply.
+3. TAuxiliary's `C1637` hook replaces `FileLoadOperation.updateParams()` and `updateDownloadByteBudget()` with fixed 128KB/4-request values, and `C1640` forces `DownloadSpeedEstimator.isFast()` to true and blocks `LIMIT_INVALID` handling in `FileLoadOperation.processRequestResult()`. This stalls video when seeking into an unbuffered region. The module hooks those target methods with priority-100 **after** hooks (TAuxiliary's priority-50 before-hooks call `setResult` and skip lower-priority hooks; after-hooks still run) and re-invokes the original methods so Telegram's normal adaptive download policy and server-limit retry logic apply.
 
 ## Install
 
@@ -20,7 +20,7 @@ The module no longer restricts itself to package names containing `telegram`, so
 
 ## Build
 
-Requires Android SDK build-tools (d8/aapt2/zipalign/apksigner), JDK 11+, and the Xposed API 82 jar (`de.robv.android.xposed:api:82`).
+Requires Android SDK build-tools 35.0.0 (d8/aapt2/zipalign/apksigner; build-tools 34's d8 crashes on JDK 21 inner classes), JDK 11+, and the Xposed API 82 jar (`de.robv.android.xposed:api:82`). `build.sh` compiles all inner classes into `classes.dex`.
 
 ```bash
 ./build.sh        # produces aux-whitelist-fix.apk

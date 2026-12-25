@@ -1,5 +1,6 @@
 package org.telegram.auxwhitelistfix;
 
+import android.util.Log;
 import de.robv.android.xposed.IXposedHookLoadPackage;
 import de.robv.android.xposed.XC_MethodHook;
 import de.robv.android.xposed.XposedBridge;
@@ -9,9 +10,11 @@ import java.util.ArrayList;
 
 public class MainHook implements IXposedHookLoadPackage {
     private static final Object UNSET = new Object();
+    private static boolean loggedUpdateParams, loggedBudget, loggedResult, loggedFast, loggedPrepare;
 
     @Override
     public void handleLoadPackage(XC_LoadPackage.LoadPackageParam lpparam) throws Throwable {
+        Log.e("AuxWhitelistFix", "loadPackage " + lpparam.packageName);
         // Only touch Telegram/AnMessenger processes (including renamed applicationIds).
         try {
             XposedHelpers.findClass("org.telegram.messenger.ApplicationLoader", lpparam.classLoader);
@@ -31,9 +34,9 @@ public class MainHook implements IXposedHookLoadPackage {
                     param.setResult(Boolean.FALSE);
                 }
             });
-            XposedBridge.log("AuxWhitelistFix: hooked " + clsName + "." + methodName);
+            Log.e("AuxWhitelistFix", "hooked " + clsName + "." + methodName);
         } catch (Throwable t) {
-            XposedBridge.log("AuxWhitelistFix: whitelist hook skipped: " + t);
+            Log.e("AuxWhitelistFix", "whitelist hook skipped: " + t);
         }
 
         // 2) Best-effort: stop TAuxiliary's VideoPlayer quality picker hook (k8)
@@ -48,9 +51,9 @@ public class MainHook implements IXposedHookLoadPackage {
                     param.setResult(null);
                 }
             });
-            XposedBridge.log("AuxWhitelistFix: blocked " + k8 + "." + k8register);
+            Log.e("AuxWhitelistFix", "blocked " + k8 + "." + k8register);
         } catch (Throwable t) {
-            XposedBridge.log("AuxWhitelistFix: k8 register hook skipped: " + t);
+            Log.e("AuxWhitelistFix", "k8 register hook skipped: " + t);
         }
 
         try {
@@ -63,9 +66,9 @@ public class MainHook implements IXposedHookLoadPackage {
                     param.setResult(null);
                 }
             });
-            XposedBridge.log("AuxWhitelistFix: neutralized " + vi + "." + pick);
+            Log.e("AuxWhitelistFix", "neutralized " + vi + "." + pick);
         } catch (Throwable t) {
-            XposedBridge.log("AuxWhitelistFix: vi hook skipped: " + t);
+            Log.e("AuxWhitelistFix", "vi hook skipped: " + t);
         }
 
         // 3) Reliable target-side guard: TAuxiliary's k8 before-hook replaces a null
@@ -107,6 +110,10 @@ public class MainHook implements IXposedHookLoadPackage {
                             Object original = originalQuality.get();
                             if (original != UNSET) {
                                 param.args[1] = original;
+                                if (!loggedPrepare) {
+                                    loggedPrepare = true;
+                                    Log.e("AuxWhitelistFix", "preparePlayer quality restored");
+                                }
                             }
                         }
 
@@ -115,16 +122,16 @@ public class MainHook implements IXposedHookLoadPackage {
                             originalQuality.set(UNSET);
                         }
                     });
-            XposedBridge.log("AuxWhitelistFix: installed VideoPlayer.preparePlayer guard");
+            Log.e("AuxWhitelistFix", "installed VideoPlayer.preparePlayer guard");
         } catch (Throwable t) {
-            XposedBridge.log("AuxWhitelistFix: VideoPlayer guard skipped: " + t);
+            Log.e("AuxWhitelistFix", "VideoPlayer guard skipped: " + t);
         }
 
         // 4) Restore Telegram's original FileLoadOperation download policy.
-        //    TAuxiliary's C1637 before-hook replaces updateParams()/updateDownloadByteBudget()
-        //    with fixed values, and C1640 forces DownloadSpeedEstimator.isFast to true and blocks
-        //    LIMIT_INVALID handling in processRequestResult(). Our priority-0 hooks run after
-        //    TAuxiliary's default priority-50 hooks and invoke the original methods again.
+        //    TAuxiliary's C1637/C1640 before-hooks run at priority 50 and call
+        //    param.setResult(...), which stops lower-priority before-hooks from running.
+        //    A priority-100 AFTER-hook always runs after TAuxiliary's early return, so
+        //    re-invoke the original method there.
         try {
             final Class<?> requestInfoClass = XposedHelpers.findClass(
                     "org.telegram.messenger.FileLoadOperation$RequestInfo", lpparam.classLoader);
@@ -134,13 +141,19 @@ public class MainHook implements IXposedHookLoadPackage {
                     "org.telegram.messenger.FileLoadOperation",
                     lpparam.classLoader,
                     "updateParams",
-                    new XC_MethodHook(0) {
+                    new XC_MethodHook(100) {
                         @Override
-                        protected void beforeHookedMethod(MethodHookParam param) {
+                        protected void afterHookedMethod(MethodHookParam param) {
                             try {
-                                XposedBridge.invokeOriginalMethod(param.method, param.thisObject, param.args);
+                                Object result = XposedBridge.invokeOriginalMethod(
+                                        param.method, param.thisObject, param.args);
+                                param.setResult(result);
+                                if (!loggedUpdateParams) {
+                                    loggedUpdateParams = true;
+                                    Log.e("AuxWhitelistFix", "updateParams restored");
+                                }
                             } catch (Throwable t) {
-                                XposedBridge.log("AuxWhitelistFix: restore updateParams failed: " + t);
+                                Log.e("AuxWhitelistFix", "restore updateParams failed", t);
                             }
                         }
                     });
@@ -148,13 +161,19 @@ public class MainHook implements IXposedHookLoadPackage {
                     "org.telegram.messenger.FileLoadOperation",
                     lpparam.classLoader,
                     "updateDownloadByteBudget",
-                    new XC_MethodHook(0) {
+                    new XC_MethodHook(100) {
                         @Override
-                        protected void beforeHookedMethod(MethodHookParam param) {
+                        protected void afterHookedMethod(MethodHookParam param) {
                             try {
-                                XposedBridge.invokeOriginalMethod(param.method, param.thisObject, param.args);
+                                Object result = XposedBridge.invokeOriginalMethod(
+                                        param.method, param.thisObject, param.args);
+                                param.setResult(result);
+                                if (!loggedBudget) {
+                                    loggedBudget = true;
+                                    Log.e("AuxWhitelistFix", "updateDownloadByteBudget restored");
+                                }
                             } catch (Throwable t) {
-                                XposedBridge.log("AuxWhitelistFix: restore updateDownloadByteBudget failed: " + t);
+                                Log.e("AuxWhitelistFix", "restore updateDownloadByteBudget failed", t);
                             }
                         }
                     });
@@ -164,52 +183,64 @@ public class MainHook implements IXposedHookLoadPackage {
                     "processRequestResult",
                     requestInfoClass,
                     tlErrorClass,
-                    new XC_MethodHook(0) {
+                    new XC_MethodHook(100) {
                         @Override
-                        protected void beforeHookedMethod(MethodHookParam param) {
-                            // TAuxiliary only sets a non-null Boolean.FALSE result when it blocks
-                            // LIMIT_INVALID handling; in that case rerun the original method.
-                            if (param.getResult() == null && !param.hasThrowable()) {
-                                return;
-                            }
+                        protected void afterHookedMethod(MethodHookParam param) {
                             try {
-                                Object result = XposedBridge.invokeOriginalMethod(
-                                        param.method, param.thisObject, param.args);
-                                param.setResult(result);
+                                Object error = param.args.length > 1 ? param.args[1] : null;
+                                Object requestInfo = param.args.length > 0 ? param.args[0] : null;
+                                if (error == null || requestInfo == null) {
+                                    return;
+                                }
+                                String text = (String) XposedHelpers.getObjectField(error, "text");
+                                boolean forceSmall = XposedHelpers.getBooleanField(
+                                        requestInfo, "forceSmallChunk");
+                                // Exactly the condition under which TAuxiliary's C1641
+                                // before-hook replaces the result with Boolean.FALSE.
+                                if (Boolean.FALSE.equals(param.getResult())
+                                        && text != null && text.contains("LIMIT_INVALID")
+                                        && !forceSmall) {
+                                    Object result = XposedBridge.invokeOriginalMethod(
+                                            param.method, param.thisObject, param.args);
+                                    param.setResult(result);
+                                    Log.e("AuxWhitelistFix", "restored LIMIT_INVALID handling");
+                                }
                             } catch (Throwable t) {
-                                XposedBridge.log("AuxWhitelistFix: restore processRequestResult failed: " + t);
+                                Log.e("AuxWhitelistFix", "restore processRequestResult failed", t);
                             }
                         }
                     });
-            XposedBridge.log("AuxWhitelistFix: restored FileLoadOperation download policy");
+            Log.e("AuxWhitelistFix", "installed FileLoadOperation after-hooks");
         } catch (Throwable t) {
-            XposedBridge.log("AuxWhitelistFix: FileLoadOperation guard skipped: " + t);
+            Log.e("AuxWhitelistFix", "FileLoadOperation guard skipped", t);
         }
 
-        // 5) Restore DownloadSpeedEstimator.isFast() (TAuxiliary C1640 forces it to true).
+        // 5) Restore DownloadSpeedEstimator.isFast() (TAuxiliary C1640 before-hook
+        //    always returns Boolean.TRUE at priority 50).
         try {
             XposedHelpers.findAndHookMethod(
                     "org.telegram.messenger.DownloadSpeedEstimator",
                     lpparam.classLoader,
                     "isFast",
-                    new XC_MethodHook(0) {
+                    new XC_MethodHook(100) {
                         @Override
-                        protected void beforeHookedMethod(MethodHookParam param) {
-                            if (param.getResult() == null && !param.hasThrowable()) {
-                                return;
-                            }
+                        protected void afterHookedMethod(MethodHookParam param) {
                             try {
                                 Object result = XposedBridge.invokeOriginalMethod(
                                         param.method, param.thisObject, param.args);
                                 param.setResult(result);
+                                if (!loggedFast) {
+                                    loggedFast = true;
+                                    Log.e("AuxWhitelistFix", "isFast restored");
+                                }
                             } catch (Throwable t) {
-                                XposedBridge.log("AuxWhitelistFix: restore isFast failed: " + t);
+                                Log.e("AuxWhitelistFix", "restore isFast failed", t);
                             }
                         }
                     });
-            XposedBridge.log("AuxWhitelistFix: restored DownloadSpeedEstimator.isFast");
+            Log.e("AuxWhitelistFix", "installed DownloadSpeedEstimator after-hook");
         } catch (Throwable t) {
-            XposedBridge.log("AuxWhitelistFix: DownloadSpeedEstimator guard skipped: " + t);
+            Log.e("AuxWhitelistFix", "DownloadSpeedEstimator guard skipped", t);
         }
     }
 }
