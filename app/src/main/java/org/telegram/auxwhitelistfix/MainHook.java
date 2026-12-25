@@ -119,5 +119,97 @@ public class MainHook implements IXposedHookLoadPackage {
         } catch (Throwable t) {
             XposedBridge.log("AuxWhitelistFix: VideoPlayer guard skipped: " + t);
         }
+
+        // 4) Restore Telegram's original FileLoadOperation download policy.
+        //    TAuxiliary's C1637 before-hook replaces updateParams()/updateDownloadByteBudget()
+        //    with fixed values, and C1640 forces DownloadSpeedEstimator.isFast to true and blocks
+        //    LIMIT_INVALID handling in processRequestResult(). Our priority-0 hooks run after
+        //    TAuxiliary's default priority-50 hooks and invoke the original methods again.
+        try {
+            final Class<?> requestInfoClass = XposedHelpers.findClass(
+                    "org.telegram.messenger.FileLoadOperation$RequestInfo", lpparam.classLoader);
+            final Class<?> tlErrorClass = XposedHelpers.findClass(
+                    "org.telegram.tgnet.TLRPC$TL_error", lpparam.classLoader);
+            XposedHelpers.findAndHookMethod(
+                    "org.telegram.messenger.FileLoadOperation",
+                    lpparam.classLoader,
+                    "updateParams",
+                    new XC_MethodHook(0) {
+                        @Override
+                        protected void beforeHookedMethod(MethodHookParam param) {
+                            try {
+                                XposedBridge.invokeOriginalMethod(param.method, param.thisObject, param.args);
+                            } catch (Throwable t) {
+                                XposedBridge.log("AuxWhitelistFix: restore updateParams failed: " + t);
+                            }
+                        }
+                    });
+            XposedHelpers.findAndHookMethod(
+                    "org.telegram.messenger.FileLoadOperation",
+                    lpparam.classLoader,
+                    "updateDownloadByteBudget",
+                    new XC_MethodHook(0) {
+                        @Override
+                        protected void beforeHookedMethod(MethodHookParam param) {
+                            try {
+                                XposedBridge.invokeOriginalMethod(param.method, param.thisObject, param.args);
+                            } catch (Throwable t) {
+                                XposedBridge.log("AuxWhitelistFix: restore updateDownloadByteBudget failed: " + t);
+                            }
+                        }
+                    });
+            XposedHelpers.findAndHookMethod(
+                    "org.telegram.messenger.FileLoadOperation",
+                    lpparam.classLoader,
+                    "processRequestResult",
+                    requestInfoClass,
+                    tlErrorClass,
+                    new XC_MethodHook(0) {
+                        @Override
+                        protected void beforeHookedMethod(MethodHookParam param) {
+                            // TAuxiliary only sets a non-null Boolean.FALSE result when it blocks
+                            // LIMIT_INVALID handling; in that case rerun the original method.
+                            if (param.getResult() == null && !param.hasThrowable()) {
+                                return;
+                            }
+                            try {
+                                Object result = XposedBridge.invokeOriginalMethod(
+                                        param.method, param.thisObject, param.args);
+                                param.setResult(result);
+                            } catch (Throwable t) {
+                                XposedBridge.log("AuxWhitelistFix: restore processRequestResult failed: " + t);
+                            }
+                        }
+                    });
+            XposedBridge.log("AuxWhitelistFix: restored FileLoadOperation download policy");
+        } catch (Throwable t) {
+            XposedBridge.log("AuxWhitelistFix: FileLoadOperation guard skipped: " + t);
+        }
+
+        // 5) Restore DownloadSpeedEstimator.isFast() (TAuxiliary C1640 forces it to true).
+        try {
+            XposedHelpers.findAndHookMethod(
+                    "org.telegram.messenger.DownloadSpeedEstimator",
+                    lpparam.classLoader,
+                    "isFast",
+                    new XC_MethodHook(0) {
+                        @Override
+                        protected void beforeHookedMethod(MethodHookParam param) {
+                            if (param.getResult() == null && !param.hasThrowable()) {
+                                return;
+                            }
+                            try {
+                                Object result = XposedBridge.invokeOriginalMethod(
+                                        param.method, param.thisObject, param.args);
+                                param.setResult(result);
+                            } catch (Throwable t) {
+                                XposedBridge.log("AuxWhitelistFix: restore isFast failed: " + t);
+                            }
+                        }
+                    });
+            XposedBridge.log("AuxWhitelistFix: restored DownloadSpeedEstimator.isFast");
+        } catch (Throwable t) {
+            XposedBridge.log("AuxWhitelistFix: DownloadSpeedEstimator guard skipped: " + t);
+        }
     }
 }
