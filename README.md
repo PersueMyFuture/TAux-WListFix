@@ -1,20 +1,19 @@
 # TAux-WListFix
 
-LSPosed / Xposed module that neutralizes the hardcoded anti-recall whitelist in **TAuxiliary** (Telegram auxiliary module).
+LSPosed / Xposed module that neutralizes TAuxiliary's hardcoded anti-recall whitelist and its broken video-quality hook.
 
 ## What it does
 
-TAuxiliary embeds a hardcoded list of 8 chat IDs in `Lʾˎ;` (`<clinit>` builds a `CopyOnWriteArraySet<Long>`), and exposes `ʼ(J)Z` which checks membership in that set. Those chats are treated as whitelisted and recall-blocking does not apply to them, and they cannot be removed from the app's settings UI.
+1. TAuxiliary embeds a hardcoded list of 8 chat IDs in `Lʾˎ;` and exposes `ʼ(J)Z` which checks membership in that set. This module hooks that method and always forces the result to `false`, so the hardcoded whitelist no longer applies. The user-configurable list in `user_settings.xml` (`blockRecallMessageExcludeChats`) is not touched.
+2. TAuxiliary's `k8` feature (`SetDefaultVideoPlaybackQuality`) hooks `VideoPlayer.preparePlayer(ArrayList, Quality)`. When `select` is `null`, it calls `vi.ʾ(ArrayList)` to pick a quality; an empty quality list makes that helper throw `IndexOutOfBoundsException`, which breaks/stutters video previews (for example in the download list). This module blocks `k8.ˆ()` from registering and also neutralizes `vi.ʾ(ArrayList)` by returning `null`, leaving Telegram's original `preparePlayer` behavior untouched.
 
-This module hooks `Lʾˎ;->ʼ(J)Z` and always forces the result to `false`, so the hardcoded whitelist no longer applies. The user-configurable list in `user_settings.xml` (`blockRecallMessageExcludeChats`) is not touched.
-
-Scope check: only processes whose package name contains `telegram` are hooked.
+The module no longer restricts itself to package names containing `telegram`, so it also applies to renamed builds such as `An.Messenger` and `org.telegram.messenger.debug`.
 
 ## Install
 
 1. Install the APK (`org.telegram.auxwhitelistfix`).
 2. LSPosed Manager -> Modules -> enable **TAux Whitelist Fix**.
-3. Set its scope to the Telegram package (e.g. `org.telegram.messenger.web`).
+3. Set its scope to the Telegram package (for example `An.Messenger`, `org.telegram.messenger.web`, or `org.telegram.messenger.debug`).
 4. Restart Telegram.
 
 ## Build

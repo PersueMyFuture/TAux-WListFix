@@ -2,11 +2,11 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="org.telegram.auxwhitelistfix"
     android:versionCode="1"
-    android:versionName="1.0">
+    android:versionName="1.1">
     <uses-sdk android:minSdkVersion="21" android:targetSdkVersion="35" />
     <application android:label="TAux Whitelist Fix" android:hasCode="true">
         <meta-data android:name="xposedmodule" android:value="true" />
-        <meta-data android:name="xposeddescription" android:value="移除 TAuxiliary 硬编码防撤回白名单（8 个 ID）" />
+        <meta-data android:name="xposeddescription" android:value="移除 TAuxiliary 硬编码防撤回白名单并阻止其视频质量选择 hook 异常" />
         <meta-data android:name="xposedminversion" android:value="82" />
     </application>
 </manifest>
