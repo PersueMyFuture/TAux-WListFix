@@ -8,6 +8,8 @@ import de.robv.android.xposed.callbacks.XC_LoadPackage;
 import java.util.ArrayList;
 
 public class MainHook implements IXposedHookLoadPackage {
+    private static final Object UNSET = new Object();
+
     @Override
     public void handleLoadPackage(XC_LoadPackage.LoadPackageParam lpparam) throws Throwable {
         // Only touch Telegram/AnMessenger processes (including renamed applicationIds).
@@ -17,7 +19,8 @@ public class MainHook implements IXposedHookLoadPackage {
             return;
         }
 
-        // 1) Keep the original TAuxiliary hardcoded whitelist fix.
+        // 1) Keep the original TAuxiliary hardcoded whitelist fix (module classes may
+        //    not be visible from the target classloader, so this is best-effort).
         try {
             final String clsName = "\u02be\u02ce";
             final String methodName = "\u02bc";
@@ -33,9 +36,8 @@ public class MainHook implements IXposedHookLoadPackage {
             XposedBridge.log("AuxWhitelistFix: whitelist hook skipped: " + t);
         }
 
-        // 2) Stop TAuxiliary's VideoPlayer quality picker hook (k8) from running.
-        //    k8 registers itself via k8.ˆ(); instead of relying on hook order, also
-        //    neutralize vi.ʾ(ArrayList) which k8 calls while choosing a quality.
+        // 2) Best-effort: stop TAuxiliary's VideoPlayer quality picker hook (k8)
+        //    from choosing a quality for single-quality / empty-quality streams.
         try {
             final String k8 = "k8";
             final String k8register = "\u02c6";
@@ -58,15 +60,64 @@ public class MainHook implements IXposedHookLoadPackage {
             XposedHelpers.findAndHookMethod(c, pick, ArrayList.class, new XC_MethodHook() {
                 @Override
                 protected void beforeHookedMethod(MethodHookParam param) {
-                    // TAux's k8 calls this when select==null; returning null leaves
-                    // Telegram's preparePlayer(qualities, null) behavior untouched
-                    // and avoids its IndexOutOfBoundsException on empty lists.
                     param.setResult(null);
                 }
             });
             XposedBridge.log("AuxWhitelistFix: neutralized " + vi + "." + pick);
         } catch (Throwable t) {
             XposedBridge.log("AuxWhitelistFix: vi hook skipped: " + t);
+        }
+
+        // 3) Reliable target-side guard: TAuxiliary's k8 before-hook replaces a null
+        //    VideoPlayer.preparePlayer(ArrayList, Quality) quality with one selected
+        //    from the list (even when list has only one quality). That forces explicit
+        //    quality/HLS selection and causes stuttering for videos without quality
+        //    options. Capture the original argument before TAuxiliary's hook and
+        //    restore it after TAuxiliary's hook (priority 100 -> 50 -> 0).
+        try {
+            final Class<?> qualityClass = XposedHelpers.findClass(
+                    "org.telegram.ui.Components.VideoPlayer$Quality", lpparam.classLoader);
+            final ThreadLocal<Object> originalQuality = new ThreadLocal<Object>() {
+                @Override
+                protected Object initialValue() {
+                    return UNSET;
+                }
+            };
+            XposedHelpers.findAndHookMethod(
+                    "org.telegram.ui.Components.VideoPlayer",
+                    lpparam.classLoader,
+                    "preparePlayer",
+                    ArrayList.class,
+                    qualityClass,
+                    new XC_MethodHook(100) {
+                        @Override
+                        protected void beforeHookedMethod(MethodHookParam param) {
+                            originalQuality.set(param.args[1]);
+                        }
+                    });
+            XposedHelpers.findAndHookMethod(
+                    "org.telegram.ui.Components.VideoPlayer",
+                    lpparam.classLoader,
+                    "preparePlayer",
+                    ArrayList.class,
+                    qualityClass,
+                    new XC_MethodHook(0) {
+                        @Override
+                        protected void beforeHookedMethod(MethodHookParam param) {
+                            Object original = originalQuality.get();
+                            if (original != UNSET) {
+                                param.args[1] = original;
+                            }
+                        }
+
+                        @Override
+                        protected void afterHookedMethod(MethodHookParam param) {
+                            originalQuality.set(UNSET);
+                        }
+                    });
+            XposedBridge.log("AuxWhitelistFix: installed VideoPlayer.preparePlayer guard");
+        } catch (Throwable t) {
+            XposedBridge.log("AuxWhitelistFix: VideoPlayer guard skipped: " + t);
         }
     }
 }
