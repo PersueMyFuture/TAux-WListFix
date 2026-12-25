@@ -10,7 +10,12 @@ import java.util.ArrayList;
 public class MainHook implements IXposedHookLoadPackage {
     @Override
     public void handleLoadPackage(XC_LoadPackage.LoadPackageParam lpparam) throws Throwable {
-        if ("android".equals(lpparam.packageName) || "com.android.systemui".equals(lpparam.packageName)) return;
+        // Only touch Telegram/AnMessenger processes (including renamed applicationIds).
+        try {
+            XposedHelpers.findClass("org.telegram.messenger.ApplicationLoader", lpparam.classLoader);
+        } catch (Throwable t) {
+            return;
+        }
 
         // 1) Keep the original TAuxiliary hardcoded whitelist fix.
         try {
