@@ -1,12 +1,29 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="org.telegram.auxwhitelistfix"
-    android:versionCode="4"
-    android:versionName="1.4">
+    android:versionCode="5"
+    android:versionName="1.6">
     <uses-sdk android:minSdkVersion="21" android:targetSdkVersion="35" />
-    <application android:label="TAux Whitelist Fix" android:hasCode="true">
+    <application
+        android:label="TAux Whitelist Fix"
+        android:theme="@android:style/Theme.Material.Light.NoActionBar"
+        android:hasCode="true">
         <meta-data android:name="xposedmodule" android:value="true" />
-        <meta-data android:name="xposeddescription" android:value="移除 TAuxiliary 硬编码防撤回白名单，并阻止其强制视频质量选择及下载策略导致的卡顿" />
+        <meta-data android:name="xposeddescription" android:value="移除 TAuxiliary 硬编码防撤回白名单，并阻止其强制视频质量选择及下载策略导致的卡顿；可屏蔽 TAux 的公告和模块更新横幅" />
         <meta-data android:name="xposedminversion" android:value="82" />
+        <activity
+            android:name=".SettingsActivity"
+            android:exported="true"
+            android:label="TAux Whitelist Fix">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+        <provider
+            android:name=".SettingsProvider"
+            android:authorities="org.telegram.auxwhitelistfix.settings"
+            android:enabled="true"
+            android:exported="true" />
     </application>
 </manifest>

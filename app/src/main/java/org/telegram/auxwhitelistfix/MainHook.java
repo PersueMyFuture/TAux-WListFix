@@ -1,5 +1,9 @@
 package org.telegram.auxwhitelistfix;
 
+import android.app.AndroidAppHelper;
+import android.content.Context;
+import android.database.Cursor;
+import android.os.SystemClock;
 import android.util.Log;
 import de.robv.android.xposed.IXposedHookLoadPackage;
 import de.robv.android.xposed.XC_MethodHook;
@@ -11,6 +15,84 @@ import java.util.ArrayList;
 public class MainHook implements IXposedHookLoadPackage {
     private static final Object UNSET = new Object();
     private static boolean loggedUpdateParams, loggedBudget, loggedResult, loggedFast, loggedPrepare, loggedBanner;
+    private static boolean loggedSettingsError;
+    private static volatile long lastSettingsRefresh;
+    private static volatile boolean videoQualityGuard = true;
+    private static volatile boolean downloadPolicyGuard = true;
+    private static volatile boolean recallWhitelistGuard = true;
+    private static volatile boolean remoteNoticeBannerGuard = true;
+    private static volatile boolean moduleUpdateBannerGuard = true;
+
+    private static void refreshSettings() {
+        long now = SystemClock.elapsedRealtime();
+        if (now - lastSettingsRefresh < 800) {
+            return;
+        }
+        synchronized (MainHook.class) {
+            now = SystemClock.elapsedRealtime();
+            if (now - lastSettingsRefresh < 800) {
+                return;
+            }
+            lastSettingsRefresh = now;
+            try {
+                Context context = AndroidAppHelper.currentApplication();
+                if (context == null) {
+                    return;
+                }
+                Cursor cursor = context.getContentResolver().query(
+                        SettingsContract.CONTENT_URI, null, null, null, null);
+                if (cursor == null) {
+                    return;
+                }
+                try {
+                    if (cursor.moveToFirst()) {
+                        videoQualityGuard = readFlag(cursor, SettingsContract.KEY_VIDEO_QUALITY_GUARD);
+                        downloadPolicyGuard = readFlag(cursor, SettingsContract.KEY_DOWNLOAD_POLICY_GUARD);
+                        recallWhitelistGuard = readFlag(cursor, SettingsContract.KEY_RECALL_WHITELIST_GUARD);
+                        remoteNoticeBannerGuard = readFlag(cursor, SettingsContract.KEY_REMOTE_NOTICE_BANNER_GUARD);
+                        moduleUpdateBannerGuard = readFlag(cursor, SettingsContract.KEY_MODULE_UPDATE_BANNER_GUARD);
+                    }
+                } finally {
+                    cursor.close();
+                }
+            } catch (Throwable t) {
+                if (!loggedSettingsError) {
+                    loggedSettingsError = true;
+                    Log.e("AuxWhitelistFix", "settings query failed", t);
+                }
+            }
+        }
+    }
+
+    private static boolean readFlag(Cursor cursor, String key) {
+        int index = cursor.getColumnIndex(key);
+        return index < 0 || cursor.getInt(index) != 0;
+    }
+
+    private static boolean isVideoQualityGuardEnabled() {
+        refreshSettings();
+        return videoQualityGuard;
+    }
+
+    private static boolean isDownloadPolicyGuardEnabled() {
+        refreshSettings();
+        return downloadPolicyGuard;
+    }
+
+    private static boolean isRecallWhitelistGuardEnabled() {
+        refreshSettings();
+        return recallWhitelistGuard;
+    }
+
+    private static boolean isRemoteNoticeBannerGuardEnabled() {
+        refreshSettings();
+        return remoteNoticeBannerGuard;
+    }
+
+    private static boolean isModuleUpdateBannerGuardEnabled() {
+        refreshSettings();
+        return moduleUpdateBannerGuard;
+    }
 
     @Override
     public void handleLoadPackage(XC_LoadPackage.LoadPackageParam lpparam) throws Throwable {
@@ -31,7 +113,9 @@ public class MainHook implements IXposedHookLoadPackage {
             XposedHelpers.findAndHookMethod(c, methodName, long.class, new XC_MethodHook() {
                 @Override
                 protected void afterHookedMethod(MethodHookParam param) {
-                    param.setResult(Boolean.FALSE);
+                    if (isRecallWhitelistGuardEnabled()) {
+                        param.setResult(Boolean.FALSE);
+                    }
                 }
             });
             Log.e("AuxWhitelistFix", "hooked " + clsName + "." + methodName);
@@ -48,7 +132,9 @@ public class MainHook implements IXposedHookLoadPackage {
             XposedHelpers.findAndHookMethod(c, k8register, new XC_MethodHook() {
                 @Override
                 protected void beforeHookedMethod(MethodHookParam param) {
-                    param.setResult(null);
+                    if (isVideoQualityGuardEnabled()) {
+                        param.setResult(null);
+                    }
                 }
             });
             Log.e("AuxWhitelistFix", "blocked " + k8 + "." + k8register);
@@ -63,7 +149,9 @@ public class MainHook implements IXposedHookLoadPackage {
             XposedHelpers.findAndHookMethod(c, pick, ArrayList.class, new XC_MethodHook() {
                 @Override
                 protected void beforeHookedMethod(MethodHookParam param) {
-                    param.setResult(null);
+                    if (isVideoQualityGuardEnabled()) {
+                        param.setResult(null);
+                    }
                 }
             });
             Log.e("AuxWhitelistFix", "neutralized " + vi + "." + pick);
@@ -95,6 +183,10 @@ public class MainHook implements IXposedHookLoadPackage {
                     new XC_MethodHook(100) {
                         @Override
                         protected void beforeHookedMethod(MethodHookParam param) {
+                            if (!isVideoQualityGuardEnabled()) {
+                                originalQuality.set(UNSET);
+                                return;
+                            }
                             originalQuality.set(param.args[1]);
                         }
                     });
@@ -144,6 +236,9 @@ public class MainHook implements IXposedHookLoadPackage {
                     new XC_MethodHook(100) {
                         @Override
                         protected void afterHookedMethod(MethodHookParam param) {
+                            if (!isDownloadPolicyGuardEnabled()) {
+                                return;
+                            }
                             try {
                                 Object result = XposedBridge.invokeOriginalMethod(
                                         param.method, param.thisObject, param.args);
@@ -164,6 +259,9 @@ public class MainHook implements IXposedHookLoadPackage {
                     new XC_MethodHook(100) {
                         @Override
                         protected void afterHookedMethod(MethodHookParam param) {
+                            if (!isDownloadPolicyGuardEnabled()) {
+                                return;
+                            }
                             try {
                                 Object result = XposedBridge.invokeOriginalMethod(
                                         param.method, param.thisObject, param.args);
@@ -186,6 +284,9 @@ public class MainHook implements IXposedHookLoadPackage {
                     new XC_MethodHook(100) {
                         @Override
                         protected void afterHookedMethod(MethodHookParam param) {
+                            if (!isDownloadPolicyGuardEnabled()) {
+                                return;
+                            }
                             try {
                                 Object error = param.args.length > 1 ? param.args[1] : null;
                                 Object requestInfo = param.args.length > 0 ? param.args[0] : null;
@@ -225,6 +326,9 @@ public class MainHook implements IXposedHookLoadPackage {
                     new XC_MethodHook(100) {
                         @Override
                         protected void afterHookedMethod(MethodHookParam param) {
+                            if (!isDownloadPolicyGuardEnabled()) {
+                                return;
+                            }
                             try {
                                 Object result = XposedBridge.invokeOriginalMethod(
                                         param.method, param.thisObject, param.args);
@@ -270,8 +374,20 @@ public class MainHook implements IXposedHookLoadPackage {
                 return;
             }
             android.view.ViewGroup group = (android.view.ViewGroup) layout;
+            refreshSettings();
+            boolean removeNotice = remoteNoticeBannerGuard;
+            boolean removeModuleUpdate = moduleUpdateBannerGuard;
+            if (!removeNotice && !removeModuleUpdate) {
+                return;
+            }
             String[] tags = new String[]{"noticeHintCell", "updateModuleHintCell"};
             for (String tag : tags) {
+                if ("noticeHintCell".equals(tag) && !removeNotice) {
+                    continue;
+                }
+                if ("updateModuleHintCell".equals(tag) && !removeModuleUpdate) {
+                    continue;
+                }
                 android.view.View v = group.findViewWithTag(tag);
                 while (v != null) {
                     group.removeView(v);

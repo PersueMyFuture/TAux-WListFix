@@ -13,6 +13,18 @@ The module no longer restricts itself to package names containing `telegram`, so
 
 4. TAuxiliary injects remotely pushed announcement banners (`noticeHintCell`) and its module-update banner (`updateModuleHintCell`) into `DialogsActivity.topPanelLayout` from its `updateDialogsHint` before-hook. The module hooks `DialogsActivity.updateDialogsHint()` with an after-hook and removes any `DialogsHintCell` carrying those two tags, so TAuxiliary's hot-pushed lottery/announcement banners do not appear. Native Telegram hint cells (including gift-auction hints) are left untouched.
 
+## Settings
+
+The module now ships a launcher activity **TAux Whitelist Fix** with five independent switches (all default on, applied within ~1 second, no Telegram restart needed):
+
+1. **媒体播放器画质保护** — `VideoPlayer.preparePlayer(ArrayList, Quality)` quality guard.
+2. **下载策略保护** — `FileLoadOperation.updateParams/updateDownloadByteBudget/processRequestResult` and `DownloadSpeedEstimator.isFast` restore hooks.
+3. **内置防撤回白名单** — TAuxiliary hardcoded anti-recall whitelist bypass (best-effort; depends on TAuxiliary's classloader).
+4. **远程公告横幅** — removes TAuxiliary's hot-pushed `noticeHintCell` banner.
+5. **模块更新横幅** — removes TAuxiliary's `updateModuleHintCell` banner.
+
+The switches are stored in the module's `settings` SharedPreferences and exposed read-only to hooked apps through the exported `SettingsProvider` at `content://org.telegram.auxwhitelistfix.settings/values`.
+
 ## Install
 
 1. Install the APK (`org.telegram.auxwhitelistfix`).

@@ -11,7 +11,7 @@ OUT="${1:-aux-whitelist-fix.apk}"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 mkdir -p "$TMP/classes" "$TMP/res"
-javac -source 8 -target 8 -cp "$AJ:$XAPI" -d "$TMP/classes" app/src/main/java/org/telegram/auxwhitelistfix/MainHook.java
+javac -source 8 -target 8 -cp "$AJ:$XAPI" -d "$TMP/classes" $(find app/src/main/java -name "*.java")
 d8 --lib "$AJ" --no-desugaring --output "$TMP" $(find "$TMP/classes" -name "*.class")
 aapt2 link -I "$AJ" --manifest app/src/main/AndroidManifest.xml -A app/src/main/assets -o "$TMP/base.apk"
 python3 - "$TMP/base.apk" "$TMP/classes.dex" "$TMP/unsigned.apk" <<'PY'
